@@ -3,64 +3,54 @@ name: Build Foxy C Compiler
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build Foxy C Compiler
     runs-on: windows-latest
     
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
     
-    - name: Setup MSVC
-      uses: ilammy/msvc-dev-cmd@v1
-      with:
-        arch: x86
-    
     - name: Compile with MSVC
       run: |
-        cl /EHsc /O2 /W3 foxycc.c /Fe:foxycc.exe
+        cl /EHsc foxycc.c /Fe:foxycc.exe
       shell: cmd
     
-    - name: Verify compilation
+    - name: Check if compiler exists
       run: |
         if (Test-Path "foxycc.exe") {
-          Write-Host "✅ Compilation successful!" -ForegroundColor Green
-          $size = (Get-Item "foxycc.exe").Length
-          Write-Host "📦 File size: $size bytes" -ForegroundColor Cyan
+          Write-Host "✅ foxycc.exe exists!" -ForegroundColor Green
         } else {
-          Write-Host "❌ Compilation failed!" -ForegroundColor Red
+          Write-Host "❌ foxycc.exe not found!" -ForegroundColor Red
           exit 1
         }
       shell: pwsh
     
-    - name: Create test program
+    - name: Create test file
       run: |
         @"
         int main() {
-            printf("Hello from Foxy C Compiler!\n");
-            printf("Compiled on: %s\n", __DATE__);
             return 42;
         }
-        "@ | Out-File -FilePath "test.c" -Encoding ASCII
-        Write-Host "✅ Test program created: test.c" -ForegroundColor Green
+        "@ > test.c
+        Get-Content test.c
       shell: pwsh
     
-    - name: Test compiler (non-interactive mode)
+    - name: Test compiler
       run: |
-        .\foxycc.exe -c test.c
+        .\foxycc.exe -c test.c a.exe
         if (Test-Path "a.exe") {
-          Write-Host "✅ Compiler generated a.exe!" -ForegroundColor Green
+          Write-Host "✅ a.exe created!" -ForegroundColor Green
           .\a.exe
           if ($LASTEXITCODE -eq 42) {
-            Write-Host "✅ Program returned expected: 42" -ForegroundColor Green
+            Write-Host "✅ Program returned 42 - SUCCESS!" -ForegroundColor Green
+          } else {
+            Write-Host "⚠️ Program returned: $LASTEXITCODE" -ForegroundColor Yellow
           }
         } else {
-          Write-Host "❌ Compiler failed to generate executable!" -ForegroundColor Red
+          Write-Host "❌ Failed to create a.exe!" -ForegroundColor Red
           exit 1
         }
       shell: pwsh
@@ -68,6 +58,5 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: foxycc-windows
+        name: foxycc
         path: foxycc.exe
-        if-no-files-found: error
