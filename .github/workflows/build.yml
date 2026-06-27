@@ -1,0 +1,160 @@
+name: Build Foxy C Compiler
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  release:
+    types: [ created ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Foxy C Compiler
+    runs-on: windows-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Setup MSVC
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x86
+    
+    - name: Display build info
+      run: |
+        echo "🦊 Building Foxy C Compiler"
+        echo "Build Date: $(Get-Date)"
+        echo "OS: $env:OS"
+        echo "Architecture: x86"
+      shell: pwsh
+    
+    - name: Compile with MSVC
+      run: |
+        cl /EHsc /O2 /W3 foxycc.c /Fe:foxycc.exe
+      shell: cmd
+    
+    - name: Verify compilation
+      run: |
+        if (Test-Path "foxycc.exe") {
+          Write-Host "✅ Compilation successful!" -ForegroundColor Green
+          $size = (Get-Item "foxycc.exe").Length
+          Write-Host "📦 File size: $size bytes" -ForegroundColor Cyan
+        } else {
+          Write-Host "❌ Compilation failed!" -ForegroundColor Red
+          exit 1
+        }
+      shell: pwsh
+    
+    - name: Create test program
+      run: |
+        @"
+        int main() {
+            printf("Hello from Foxy C Compiler!\n");
+            printf("Compiled on: %s\n", __DATE__);
+            printf("Version: 1.0\n");
+            return 42;
+        }
+        "@ | Out-File -FilePath "test.c" -Encoding ASCII
+        Write-Host "✅ Test program created: test.c" -ForegroundColor Green
+      shell: pwsh
+    
+    - name: Test compiler with auto-input
+      run: |
+        $commands = @"
+        cd .
+        compile test.c exe test.exe
+        exit
+        "@
+        $commands | .\foxycc.exe
+      shell: pwsh
+    
+    - name: Verify test output
+      run: |
+        if (Test-Path "test.exe") {
+          Write-Host "✅ test.exe created successfully!" -ForegroundColor Green
+          .\test.exe
+          if ($LASTEXITCODE -eq 42) {
+            Write-Host "✅ Program returned expected value: 42" -ForegroundColor Green
+          } else {
+            Write-Host "⚠️ Program returned: $LASTEXITCODE" -ForegroundColor Yellow
+          }
+        } else {
+          Write-Host "❌ test.exe not created!" -ForegroundColor Red
+          exit 1
+        }
+      shell: pwsh
+    
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: foxycc-windows
+        path: foxycc.exe
+        if-no-files-found: error
+    
+    - name: Upload to release (if release)
+      if: github.event_name == 'release'
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ github.event.release.upload_url }}
+        asset_path: foxycc.exe
+        asset_name: foxycc-windows-x86.exe
+        asset_content_type: application/octet-stream
+
+  build-mingw:
+    name: Build with MinGW
+    runs-on: windows-latest
+    needs: build
+    if: github.event_name == 'release'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Install MinGW
+      run: |
+        choco install mingw -y
+        echo "C:\tools\mingw64\bin" >> $env:GITHUB_PATH
+      shell: pwsh
+    
+    - name: Compile with MinGW
+      run: |
+        gcc -O2 -static -m32 foxycc.c -o foxycc-mingw.exe
+        gcc -O2 -static -m64 foxycc.c -o foxycc-mingw-x64.exe
+      shell: cmd
+    
+    - name: Upload MinGW artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: foxycc-mingw
+        path: foxycc-mingw*.exe
+
+  build-linux:
+    name: Build for Linux
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name == 'release'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc-mingw-w64
+    
+    - name: Compile for Windows (cross)
+      run: |
+        x86_64-w64-mingw32-gcc -O2 -static foxycc.c -o foxycc-linux-build.exe
+      shell: bash
+    
+    - name: Upload Linux build
+      uses: actions/upload-artifact@v4
+      with:
+        name: foxycc-linux-cross
+        path: foxycc-linux-build.exe
