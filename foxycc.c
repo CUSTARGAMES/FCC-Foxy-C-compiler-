@@ -1,4 +1,4 @@
-// foxycc.c - Foxy C Compiler v4.0 - INTERACTIVE + REAL COMPILATION
+// foxycc.c - Foxy C Compiler v4.1 - NO CONFLICTS
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #include <stdio.h>
@@ -10,30 +10,34 @@
 #define MAX_CODE 4096
 #define MAX_TOKENS 1000
 
-// =============== TOKEN SYSTEM ===============
+// =============== TOKEN SYSTEM (RENAMED TO AVOID CONFLICTS) ===============
 typedef enum {
-    TOK_EOF, TOK_IDENT, TOK_NUMBER, TOK_STRING, 
-    TOK_KEYWORD, TOK_SYMBOL
-} TokenType;
+    TOK_EOF = 0,
+    TOK_IDENT,
+    TOK_NUMBER,
+    TOK_STRING,
+    TOK_KEYWORD,
+    TOK_SYMBOL
+} TokenKind;
 
 typedef struct {
-    TokenType type;
+    TokenKind kind;
     char value[256];
-} Token;
+} FoxyToken;
 
 // =============== COMPILER STATE ===============
 typedef struct {
-    Token tokens[MAX_TOKENS];
+    FoxyToken tokens[MAX_TOKENS];
     int token_count;
     int current_token;
     unsigned char code[MAX_CODE];
     int code_size;
     char* output_file;
     int error_count;
-} Compiler;
+} FoxyCompiler;
 
 // =============== LEXER ===============
-void tokenize(Compiler* c, char* source) {
+void tokenize(FoxyCompiler* c, char* source) {
     int pos = 0, ti = 0;
     char buffer[256];
     
@@ -68,7 +72,7 @@ void tokenize(Compiler* c, char* source) {
                 if (strcmp(buffer, keywords[i]) == 0) { is_kw = 1; break; }
             }
             
-            c->tokens[ti].type = is_kw ? TOK_KEYWORD : TOK_IDENT;
+            c->tokens[ti].kind = is_kw ? TOK_KEYWORD : TOK_IDENT;
             strcpy(c->tokens[ti].value, buffer);
             ti++;
             continue;
@@ -81,7 +85,7 @@ void tokenize(Compiler* c, char* source) {
                 buffer[i++] = source[pos++];
             }
             buffer[i] = 0;
-            c->tokens[ti].type = TOK_NUMBER;
+            c->tokens[ti].kind = TOK_NUMBER;
             strcpy(c->tokens[ti].value, buffer);
             ti++;
             continue;
@@ -101,45 +105,46 @@ void tokenize(Compiler* c, char* source) {
             }
             buffer[i] = 0;
             if (source[pos] == '"') pos++;
-            c->tokens[ti].type = TOK_STRING;
+            c->tokens[ti].kind = TOK_STRING;
             strcpy(c->tokens[ti].value, buffer);
             ti++;
             continue;
         }
         
         // Symbol
-        c->tokens[ti].type = TOK_SYMBOL;
+        c->tokens[ti].kind = TOK_SYMBOL;
         c->tokens[ti].value[0] = source[pos];
         c->tokens[ti].value[1] = 0;
         ti++;
         pos++;
     }
     
-    c->tokens[ti].type = TOK_EOF;
+    c->tokens[ti].kind = TOK_EOF;
     strcpy(c->tokens[ti].value, "EOF");
     c->token_count = ti;
 }
 
 // =============== CODE GENERATOR ===============
-void emit_byte(Compiler* c, unsigned char b) {
+void emit_byte(FoxyCompiler* c, unsigned char b) {
     if (c->code_size < MAX_CODE) {
         c->code[c->code_size++] = b;
     }
 }
 
-void emit_dword(Compiler* c, int d) {
+void emit_dword(FoxyCompiler* c, int d) {
     emit_byte(c, d & 0xFF);
     emit_byte(c, (d >> 8) & 0xFF);
     emit_byte(c, (d >> 16) & 0xFF);
     emit_byte(c, (d >> 24) & 0xFF);
 }
 
-void generate_program(Compiler* c) {
+void generate_program(FoxyCompiler* c) {
     // Find return value
     int return_val = 0;
     for (int i = 0; i < c->token_count; i++) {
         if (strcmp(c->tokens[i].value, "return") == 0 && 
-            c->tokens[i+1].type == TOK_NUMBER) {
+            i + 1 < c->token_count &&
+            c->tokens[i+1].kind == TOK_NUMBER) {
             return_val = atoi(c->tokens[i+1].value);
             break;
         }
@@ -161,7 +166,7 @@ void generate_program(Compiler* c) {
 }
 
 // =============== PE GENERATOR (FULLY WORKING) ===============
-void write_pe_exe(Compiler* c) {
+void write_pe_exe(FoxyCompiler* c) {
     FILE* f = fopen(c->output_file, "wb");
     if (!f) {
         printf("❌ Cannot create %s\n", c->output_file);
@@ -259,7 +264,7 @@ void write_pe_exe(Compiler* c) {
 }
 
 // =============== COMPILER ENGINE ===============
-int compile_source(Compiler* c, char* source_file, char* output_file) {
+int compile_source(FoxyCompiler* c, char* source_file, char* output_file) {
     c->output_file = output_file;
     c->code_size = 0;
     c->error_count = 0;
@@ -308,7 +313,7 @@ void interactive_shell() {
     
     printf("\n");
     printf("  ╔══════════════════════════════════════════╗\n");
-    printf("  ║   🦊 FOXY C COMPILER v4.0              ║\n");
+    printf("  ║   🦊 FOXY C COMPILER v4.1              ║\n");
     printf("  ║   Interactive Shell + Real Compilation ║\n");
     printf("  ╚══════════════════════════════════════════╝\n\n");
     printf("📁 Current: %s\n\n", cwd);
@@ -407,7 +412,7 @@ void interactive_shell() {
             fclose(test);
             
             printf("\n🔨 Compiling %s to %s...\n", source_file, dest_file);
-            Compiler comp = {0};
+            FoxyCompiler comp = {0};
             
             if (compile_source(&comp, source_file, dest_file)) {
                 printf("✅ SUCCESS! Created: %s\n", dest_file);
@@ -433,7 +438,7 @@ int main(int argc, char** argv) {
     }
     
     if (argc >= 2 && strcmp(argv[1], "-c") == 0) {
-        Compiler comp = {0};
+        FoxyCompiler comp = {0};
         char* source = (argc >= 3) ? argv[2] : "test.c";
         char* output = (argc >= 4) ? argv[3] : "a.exe";
         
@@ -446,7 +451,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     
-    printf("🦊 Foxy C Compiler v4.0\n");
+    printf("🦊 Foxy C Compiler v4.1\n");
     printf("Usage:\n");
     printf("  foxycc.exe           - Interactive shell\n");
     printf("  foxycc.exe -c file.c - Compile to a.exe\n");
