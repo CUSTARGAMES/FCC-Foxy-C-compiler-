@@ -1,7 +1,9 @@
 // foxycc.c - Foxy C Compiler v1.0
-// Pure Windows, No Dependencies, Full C89 Support
-// Compile: gcc foxycc.c -o foxycc.exe
+// Pure Windows, No Dependencies
+// Compile: cl /EHsc /O2 /W3 foxycc.c /Fe:foxycc.exe
 
+#define _CRT_SECURE_NO_WARNINGS
+#define WIN32_LEAN_AND_MEAN
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,10 +25,10 @@ typedef enum {
     TOK_KEYWORD,
     TOK_SYMBOL,
     TOK_COMMENT
-} TokenType;
+} TokenTypeEnum;
 
 typedef struct {
-    TokenType type;
+    TokenTypeEnum type;
     char value[MAX_IDENT];
     int line;
     int col;
@@ -50,10 +52,10 @@ typedef enum {
     NODE_STRING_LIT,
     NODE_BINARY,
     NODE_STATEMENT_LIST
-} NodeType;
+} NodeTypeEnum;
 
 typedef struct ASTNode {
-    NodeType type;
+    NodeTypeEnum type;
     struct ASTNode* left;
     struct ASTNode* right;
     union {
@@ -267,7 +269,7 @@ int expect_token(Compiler* c, char* value) {
 ASTNode* parse_expression(Compiler* c);
 ASTNode* parse_statement(Compiler* c);
 
-ASTNode* create_node(NodeType type) {
+ASTNode* create_node(NodeTypeEnum type) {
     ASTNode* node = (ASTNode*)malloc(sizeof(ASTNode));
     memset(node, 0, sizeof(ASTNode));
     node->type = type;
@@ -363,15 +365,12 @@ ASTNode* parse_statement(Compiler* c) {
     }
     
     if (strcmp(tok->value, "if") == 0) {
-        // Simplified if - just skip for now
         advance_token(c);
-        // Skip condition
         if (match_token(c, "(")) {
             while (!match_token(c, ")") && current_token(c)->type != TOK_EOF) {
                 advance_token(c);
             }
         }
-        // Skip body
         if (strcmp(current_token(c)->value, "{") == 0) {
             int depth = 1;
             advance_token(c);
@@ -483,30 +482,19 @@ void generate_epilog(Compiler* c) {
     emit_byte(c, 0xC3);
 }
 
-void generate_string_literal(Compiler* c, char* str) {
-    // Simple: just emit the string data
-    // Will be placed in .data section
-}
-
 void generate_code(Compiler* c, ASTNode* node) {
     if (!node) return;
     
     switch (node->type) {
         case NODE_PROGRAM:
-            // Generate main function prolog
             generate_prolog(c);
-            
-            // Generate body
             if (node->left) {
                 generate_code(c, node->left);
             }
-            
-            // Generate epilog
             generate_epilog(c);
             break;
             
         case NODE_RETURN:
-            // mov eax, value
             emit_byte(c, 0xB8); // mov eax, imm32
             if (node->left && node->left->type == NODE_CONST) {
                 emit_dword(c, node->left->int_val);
@@ -517,21 +505,14 @@ void generate_code(Compiler* c, ASTNode* node) {
             break;
             
         case NODE_STRING_LIT:
-            // Store in data section
             break;
             
         case NODE_CALL:
             if (strcmp(node->ident, "printf") == 0) {
-                // Call printf - simplified
-                // push argument
-                if (node->left && node->left->type == NODE_STRING_LIT) {
-                    emit_byte(c, 0x68); // push imm32
-                    emit_dword(c, 0x00402000); // placeholder for string address
-                }
-                // call printf
+                emit_byte(c, 0x68); // push imm32
+                emit_dword(c, 0x00402000); // placeholder
                 emit_byte(c, 0xE8); // call rel32
                 emit_dword(c, 0x00000000); // placeholder
-                // add esp, 4
                 emit_byte(c, 0x83);
                 emit_byte(c, 0xC4);
                 emit_byte(c, 0x04);
@@ -663,7 +644,7 @@ void write_pe_exe(Compiler* c) {
     opt.MinorLinkerVersion = 0;
     opt.SizeOfCode = code_size;
     opt.SizeOfInitializedData = data_size;
-    opt.AddressOfEntryPoint = 0x1000 + 5; // start + prolog
+    opt.AddressOfEntryPoint = 0x1000 + 5;
     opt.BaseOfCode = 0x1000;
     opt.BaseOfData = 0x2000;
     opt.ImageBase = 0x400000;
@@ -764,7 +745,6 @@ void interactive_shell() {
     printf("  ╔══════════════════════════════════════════╗\n");
     printf("  ║   🦊 FOXY C COMPILER v1.0              ║\n");
     printf("  ║   Pure Windows - No Dependencies        ║\n");
-    printf("  ║   Full C89 Syntax Support              ║\n");
     printf("  ╚══════════════════════════════════════════╝\n\n");
     
     while (1) {
@@ -861,7 +841,6 @@ int main(int argc, char** argv) {
     if (argc == 1) {
         interactive_shell();
     } else if (argc == 3 && strcmp(argv[1], "-c") == 0) {
-        // Compile mode: foxycc -c source.c output.exe
         Compiler comp = {0};
         if (compile_source(&comp, argv[2], "a.exe")) {
             printf("✅ Compiled to a.exe\n");
@@ -870,7 +849,6 @@ int main(int argc, char** argv) {
         printf("Usage:\n");
         printf("  foxycc.exe                - Interactive shell\n");
         printf("  foxycc.exe -c source.c    - Compile to a.exe\n");
-        printf("  foxycc.exe -c src.c out.exe - Compile to out.exe\n");
     }
     return 0;
 }
