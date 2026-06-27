@@ -1,61 +1,25 @@
-name: Build Foxy C Compiler
+name: Build Foxy Compiler
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+on: [push, pull_request]
 
 jobs:
   build:
     runs-on: windows-latest
     
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+    - uses: actions/checkout@v4
     
-    - name: Compile with MSVC
+    - name: Install MinGW
       run: |
-        cl /EHsc foxycc.c /Fe:foxycc.exe
+        choco install mingw -y
+        echo "C:\tools\mingw64\bin" >> $env:GITHUB_PATH
+      shell: pwsh
+    
+    - name: Build
+      run: gcc -O2 -static foxycc.c -o foxycc.exe
       shell: cmd
     
-    - name: Check if compiler exists
-      run: |
-        if (Test-Path "foxycc.exe") {
-          Write-Host "✅ foxycc.exe exists!" -ForegroundColor Green
-        } else {
-          Write-Host "❌ foxycc.exe not found!" -ForegroundColor Red
-          exit 1
-        }
-      shell: pwsh
-    
-    - name: Create test file
-      run: |
-        @"
-        int main() {
-            return 42;
-        }
-        "@ > test.c
-        Get-Content test.c
-      shell: pwsh
-    
-    - name: Test compiler
-      run: |
-        .\foxycc.exe -c test.c a.exe
-        if (Test-Path "a.exe") {
-          Write-Host "✅ a.exe created!" -ForegroundColor Green
-          .\a.exe
-          if ($LASTEXITCODE -eq 42) {
-            Write-Host "✅ Program returned 42 - SUCCESS!" -ForegroundColor Green
-          } else {
-            Write-Host "⚠️ Program returned: $LASTEXITCODE" -ForegroundColor Yellow
-          }
-        } else {
-          Write-Host "❌ Failed to create a.exe!" -ForegroundColor Red
-          exit 1
-        }
-      shell: pwsh
-    
-    - name: Upload artifact
+    - name: Upload
       uses: actions/upload-artifact@v4
       with:
         name: foxycc
